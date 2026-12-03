@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>星枢智造 · 智慧能源园区数字孪生平台</title>
+  <link rel="stylesheet" href="/src/styles.css" />
+</head>
+<body>
+  <!-- Loading Splash -->
+  <div id="loading-screen" class="loading-screen">
+    <div class="loading-core">
+      <div class="loading-ring"></div>
+      <div class="loading-ring inner"></div>
+      <div class="loading-percent" id="loading-percent">0%</div>
+    </div>
+    <div class="loading-title">AETHERTWIN OS · 星枢数字孪生引擎</div>
+    <div class="loading-status" id="loading-status">正在初始化 WebGL 渲染管线与三维园区模型...</div>
+    <div class="loading-bar-track">
+      <div class="loading-bar-fill" id="loading-bar-fill"></div>
+    </div>
+  </div>
+
+  <!-- WebGL Fallback -->
+  <div id="webgl-fallback" class="webgl-fallback hidden">
+    <div class="fallback-card">
+      <h2>WebGL 渲染环境不可用</h2>
+      <p>当前浏览器或设备未开启 WebGL 硬件加速，请启用 WebGL 或切换现代浏览器以查看三维数字孪生场景。</p>
+    </div>
+  </div>
+
+  <!-- Full-Viewport 3D Canvas -->
+  <div id="canvas-container" class="canvas-container"></div>
+
+  <!-- 3D Projected Callout Labels Layer -->
+  <div id="labels-layer" class="labels-layer"></div>
+
+  <!-- Subtle Vignette & Corner Frame Overlay -->
+  <div class="hud-vignette"></div>
+
+  <!-- HUD Wrapper -->
+  <div id="hud-root" class="hud-root">
+    <!-- Top Command Header -->
+    <header class="hud-header">
+      <div class="header-left">
+        <div class="brand-badge">
+          <span class="brand-pulse"></span>
+          <span>AETHERTWIN 4.2</span>
+        </div>
+        <div class="header-env">
+          <span class="env-chip"><i class="dot cyan"></i>气象 <strong>22.4°C</strong></span>
+          <span class="env-chip"><i class="dot emerald"></i>风速 <strong id="env-wind">6.8 m/s</strong></span>
+          <span class="env-chip"><i class="dot amber"></i>光照 <strong id="env-solar">742 W/m²</strong></span>
+        </div>
+      </div>
+
+      <div class="header-center">
+        <div class="header-title-wrap">
+          <h1>星枢智造 · 智慧能源园区数字孪生平台</h1>
+          <div class="header-subtitle">SMART INDUSTRIAL PARK &amp; MICROGRID DIGITAL TWIN</div>
+        </div>
+      </div>
+
+      <div class="header-right">
+        <div class="sync-status">
+          <span class="status-dot live"></span>
+          <span>孪生实时同步</span>
+          <span class="mono-dim" id="sync-latency">18ms</span>
+        </div>
+        <div class="clock-box">
+          <div class="clock-time" id="hud-clock">--:--:--</div>
+          <div class="clock-date" id="hud-date">----/--/--</div>
+        </div>
+        <button id="btn-toggle-hud" class="icon-btn" title="隐藏/展开数据面板">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="3" y="3" width="18" height="18" rx="2"/>
+            <line x1="9" y1="3" x2="9" y2="21"/>
+            <line x1="15" y1="3" x2="15" y2="21"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Left Telemetry Sidebar -->
+    <aside class="hud-sidebar left-sidebar" id="left-sidebar">
+      <!-- KPI Grid -->
+      <section class="panel-card">
+        <div class="panel-header">
+          <span class="panel-title">园区核心运行指标</span>
+          <span class="panel-tag">REALTIME</span>
+        </div>
+        <div class="kpi-grid">
+          <div class="kpi-item">
+            <div class="kpi-label">实时总负荷</div>
+            <div class="kpi-value cyan"><span id="kpi-load">14.82</span><small>MW</small></div>
+            <div class="kpi-delta up" id="kpi-load-delta">+2.4% 较昨日</div>
+          </div>
+          <div class="kpi-item">
+            <div class="kpi-label">清洁绿电占比</div>
+            <div class="kpi-value emerald"><span id="kpi-green">68.5</span><small>%</small></div>
+            <div class="kpi-delta up">风光储协同运行</div>
+          </div>
+          <div class="kpi-item">
+            <div class="kpi-label">产线综合 OEE</div>
+            <div class="kpi-value"><span id="kpi-oee">94.2</span><small>%</small></div>
+            <div class="kpi-delta up">12/12 产线在线</div>
+          </div>
+          <div class="kpi-item">
+            <div class="kpi-label">今日碳减排量</div>
+            <div class="kpi-value amber"><span id="kpi-carbon">38.6</span><small>tCO₂</small></div>
+            <div class="kpi-delta up">达成率 108%</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Live Power Curve Chart -->
+      <section class="panel-card">
+        <div class="panel-header">
+          <span class="panel-title">微电网源荷实时曲线</span>
+          <div class="chart-legend">
+            <span class="legend-item"><i class="swatch cyan"></i>负荷</span>
+            <span class="legend-item"><i class="swatch emerald"></i>绿电</span>
+          </div>
+        </div>
+        <div class="chart-wrapper">
+          <canvas id="power-chart" width="320" height="145"></canvas>
+        </div>
+      </section>
+
+      <!-- Equipment Health & Zone Load -->
+      <section class="panel-card">
+        <div class="panel-header">
+          <span class="panel-title">区域负荷分布与健康度</span>
+          <span class="panel-tag">6 ZONES</span>
+        </div>
+        <div class="health-row">
+          <div class="donut-wrap">
+            <svg viewBox="0 0 100 100" class="donut-svg">
+              <circle cx="50" cy="50" r="38" class="donut-track" />
+              <circle cx="50" cy="50" r="38" class="donut-progress" id="health-ring" stroke-dasharray="238.76" stroke-dashoffset="12" />
+            </svg>
+            <div class="donut-center">
+              <strong id="health-score">96.4</strong>
+              <span>健康指数</span>
+            </div>
+          </div>
+          <div class="zone-bars" id="zone-bars">
+            <!-- Populated by JS -->
+          </div>
+        </div>
+      </section>
+    </aside>
+
+    <!-- Right Operations & Inspector Sidebar -->
+    <aside class="hud-sidebar right-sidebar" id="right-sidebar">
+      <!-- Selected Asset Inspector (Switches between overview & active asset) -->
+      <section class="panel-card inspector-card" id="inspector-panel">
+        <div class="panel-header">
+          <span class="panel-title" id="inspector-header-title">数字孪生对象检视</span>
+          <button id="btn-reset-selection" class="mini-btn hidden">返回总览</button>
+        </div>
+        <div id="inspector-body" class="inspector-body">
+          <!-- Populated dynamically -->
+        </div>
+      </section>
+
+      <!-- Microgrid & AGV Dispatch Status -->
+      <section class="panel-card">
+        <div class="panel-header">
+          <span class="panel-title">储能与无人物流调度</span>
+          <span class="panel-tag emerald" id="bess-mode-tag">削峰放电</span>
+        </div>
+        <div class="bess-status">
+          <div class="bess-top">
+            <span>BESS 储能集群 SOC</span>
+            <strong class="emerald" id="bess-soc-text">82.4%</strong>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill emerald" id="bess-soc-bar" style="width: 82.4%"></div>
+          </div>
+          <div class="mini-stats-row">
+            <div class="mini-stat">
+              <span>在途 AGV</span>
+              <strong id="agv-count">4 / 4 台</strong>
+            </div>
+            <div class="mini-stat">
+              <span>今日物流吞吐</span>
+              <strong id="agv-throughput">1,284 箱</strong>
+            </div>
+            <div class="mini-stat">
+              <span>渲染帧率</span>
+              <strong id="fps-counter">60 FPS</strong>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Live Alerts Feed -->
+      <section class="panel-card alerts-card">
+        <div class="panel-header">
+          <span class="panel-title">实时预警与联动处置</span>
+          <span class="panel-tag alert-count" id="alert-count">2 待处理</span>
+        </div>
+        <div class="alerts-list" id="alerts-list">
+          <!-- Populated by JS -->
+        </div>
+      </section>
+    </aside>
+
+    <!-- Bottom Floating Control Dock -->
+    <nav class="hud-dock">
+      <div class="dock-group">
+        <span class="dock-label">视角</span>
+        <button class="dock-btn active" data-camera="overview">全景总览</button>
+        <button class="dock-btn" data-camera="A1">A1 智算</button>
+        <button class="dock-btn" data-camera="B1">B1 制造</button>
+        <button class="dock-btn" data-camera="B2">B2 仓储</button>
+        <button class="dock-btn" data-camera="C1">C1 储能</button>
+        <button class="dock-btn" data-camera="D1">D1 风光</button>
+      </div>
+
+      <div class="dock-divider"></div>
+
+      <div class="dock-group">
+        <span class="dock-label">图层</span>
+        <button class="dock-btn active" id="toggle-labels">3D标签</button>
+        <button class="dock-btn active" id="toggle-flow">能流管线</button>
+        <button class="dock-btn" id="toggle-heatmap">热力图</button>
+        <button class="dock-btn" id="toggle-xray">X-Ray</button>
+        <button class="dock-btn" id="toggle-patrol">自动巡检</button>
+      </div>
+
+      <div class="dock-divider"></div>
+
+      <div class="dock-group">
+        <span class="dock-label">光照</span>
+        <button class="dock-btn active" data-theme="night">夜景</button>
+        <button class="dock-btn" data-theme="dusk">黄昏</button>
+        <button class="dock-btn" data-theme="day">日间</button>
+      </div>
+    </nav>
+
+    <!-- Toast Notification -->
+    <div id="hud-toast" class="hud-toast"></div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
