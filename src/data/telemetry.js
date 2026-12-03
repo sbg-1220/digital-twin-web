@@ -159,10 +159,14 @@ export const INITIAL_ALERTS = [
   }
 ];
 
+function deepClone(obj) {
+  return JSON.parse(JSON.stringify(obj));
+}
+
 export class TelemetryEngine {
   constructor() {
-    this.assets = structuredClone(INITIAL_ASSETS);
-    this.alerts = structuredClone(INITIAL_ALERTS);
+    this.assets = deepClone(INITIAL_ASSETS);
+    this.alerts = deepClone(INITIAL_ALERTS);
     this.controls = {
       ai_eco: true,
       radar_boost: false,
