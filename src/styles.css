@@ -465,6 +465,45 @@ body.ue-transparent .hud-vignette {
   display: none !important;
 }
 
+/* UE5 Split-Widget Part Modes (?ue=1&part=header|left|right|dock) */
+body.part-mode .hud-header,
+body.part-mode .left-sidebar,
+body.part-mode .right-sidebar,
+body.part-mode .hud-dock,
+body.part-mode .hud-toast {
+  display: none !important;
+}
+
+body.part-header .hud-header {
+  display: grid !important;
+  inset: 0;
+  height: 100%;
+}
+
+body.part-left .left-sidebar {
+  display: flex !important;
+  top: 6px;
+  bottom: 6px;
+  left: 6px;
+  right: 6px;
+  width: auto;
+}
+
+body.part-right .right-sidebar {
+  display: flex !important;
+  top: 6px;
+  bottom: 6px;
+  left: 6px;
+  right: 6px;
+  width: auto;
+}
+
+body.part-dock .hud-dock {
+  display: flex !important;
+  bottom: 50%;
+  transform: translate(-50%, 50%);
+}
+
 /* 2D Holographic Fallback Canvas (when WebGL is disabled in UE5 CEF) */
 .fallback-2d-canvas {
   width: 100%;

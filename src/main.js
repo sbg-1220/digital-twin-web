@@ -39,9 +39,13 @@ function setUETransparentMode(enabled) {
 function boot() {
   try {
     const params = new URLSearchParams(window.location.search);
-    const initialUE = params.get('ue') === '1' || params.get('transparent') === '1';
+    const part = params.get('part'); // header | left | right | dock
+    const initialUE = params.get('ue') === '1' || params.get('transparent') === '1' || !!part;
     if (initialUE) {
       setUETransparentMode(true);
+    }
+    if (part && ['header', 'left', 'right', 'dock'].includes(part)) {
+      document.body.classList.add('part-mode', `part-${part}`);
     }
 
     setLoadingProgress(25, '正在加载园区数字孪生资产拓扑与遥测引擎...');
@@ -69,7 +73,17 @@ function boot() {
     setLoadingProgress(60, '正在构建三维工业园区、微电网与动态粒子系统...');
     const container = document.getElementById('canvas-container');
 
-    if (isWebGLAvailable()) {
+    if (initialUE) {
+      // In UE transparent / split-panel mode, skip heavy WebGL/2D center rendering for instant load
+      twinScene = {
+        selectAsset: () => {},
+        setLayer: () => {},
+        setTheme: () => {},
+        syncControls: () => {},
+        start: () => {}
+      };
+      hideLoadingScreen();
+    } else if (isWebGLAvailable()) {
       try {
         twinScene = new DigitalTwinScene(container, telemetry.assets, sceneCallbacks);
       } catch (webglErr) {
@@ -83,10 +97,31 @@ function boot() {
       using2DFallback = true;
     }
 
+    // Cross-widget sync for UE5 split WebBrowser panels (?part=left/right/dock)
+    const syncChannel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('aethertwin-sync') : null;
+    if (syncChannel) {
+      syncChannel.onmessage = (ev) => {
+        const msg = ev.data;
+        if (!msg) return;
+        if (msg.type === 'selectAsset') {
+          ui?.setSelectedAsset(msg.assetId);
+        } else if (msg.type === 'toggleControl') {
+          telemetry.toggleControl(msg.controlId);
+          ui?.renderAlerts();
+          ui?.updateTelemetry(telemetry.step());
+        } else if (msg.type === 'resolveAlert') {
+          telemetry.resolveAlert(msg.alertId);
+          ui?.renderAlerts();
+          ui?.updateTelemetry(telemetry.step());
+        }
+      };
+    }
+
     setLoadingProgress(88, '正在连接实时数据大屏与双向控制总线...');
     ui = new DashboardUI(telemetry, {
       onSelectAsset: (assetId) => {
         twinScene.selectAsset(assetId);
+        syncChannel?.postMessage({ type: 'selectAsset', assetId });
       },
       onToggleLayer: (layerName, enabled) => {
         twinScene.setLayer(layerName, enabled);
@@ -100,6 +135,7 @@ function boot() {
         ui.renderAlerts();
         const snapshot = telemetry.step();
         ui.updateTelemetry(snapshot);
+        syncChannel?.postMessage({ type: 'toggleControl', controlId });
         if (toastMsg) ui.showToast(toastMsg);
       },
       onResolveAlert: (alertId) => {
@@ -108,6 +144,7 @@ function boot() {
         ui.renderAlerts();
         const snapshot = telemetry.step();
         ui.updateTelemetry(snapshot);
+        syncChannel?.postMessage({ type: 'resolveAlert', alertId });
         ui.showToast('预警已联动处置，现场设备已自动响应');
       }
     });
