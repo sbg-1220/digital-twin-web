@@ -480,22 +480,19 @@ body.part-header .hud-header {
   height: 100%;
 }
 
-body.part-left .left-sidebar {
-  display: flex !important;
-  top: 6px;
-  bottom: 6px;
-  left: 6px;
-  right: 6px;
-  width: auto;
+body.part-header #btn-toggle-ue,
+body.part-header #btn-toggle-hud {
+  display: none !important;
 }
 
+body.part-left .left-sidebar,
 body.part-right .right-sidebar {
   display: flex !important;
-  top: 6px;
-  bottom: 6px;
-  left: 6px;
-  right: 6px;
-  width: auto;
+  top: 4px !important;
+  bottom: 4px !important;
+  left: 4px !important;
+  right: 4px !important;
+  width: auto !important;
 }
 
 body.part-dock .hud-dock {
