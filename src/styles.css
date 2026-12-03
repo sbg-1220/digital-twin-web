@@ -472,6 +472,13 @@ body.ue-transparent .hud-vignette {
   display: block;
 }
 
+/* Hide native white scrollbars everywhere (including UE5 CEF Chromium 90) */
+*::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
 /* Sidebars */
 .hud-sidebar {
   position: absolute;
@@ -483,8 +490,8 @@ body.ue-transparent .hud-vignette {
   gap: 9px;
   pointer-events: auto;
   overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(0, 240, 255, 0.3) transparent;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
   transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s ease;
 }
 
@@ -1003,6 +1010,8 @@ body.ue-transparent .hud-vignette {
   flex-direction: column;
   gap: 8px;
   overflow-y: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
 
 .alert-item {
