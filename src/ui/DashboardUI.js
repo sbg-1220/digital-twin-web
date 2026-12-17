@@ -34,7 +34,14 @@ export class DashboardUI {
       `;
       el.addEventListener('click', (e) => {
         e.stopPropagation();
-        this.callbacks.onSelectAsset?.(asset.id);
+        this.callbacks.onSelectAsset?.(asset.id, {
+          action: 'select_asset',
+          id: `label-${asset.id}`,
+          target: asset.id,
+          value: asset.id,
+          label: `${asset.code} ${asset.name}`,
+          extra: { source: 'scene_label' }
+        });
       });
       layer.appendChild(el);
       this.labelElements[asset.id] = el;
@@ -46,7 +53,14 @@ export class DashboardUI {
     document.querySelectorAll('[data-camera]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const key = btn.dataset.camera;
-        this.callbacks.onSelectAsset?.(key === 'overview' ? null : key);
+        this.callbacks.onSelectAsset?.(key === 'overview' ? null : key, {
+          action: 'camera',
+          id: `camera-${key}`,
+          target: key,
+          value: key,
+          label: btn.textContent.trim(),
+          extra: { source: 'dock_camera' }
+        });
       });
     });
 
@@ -56,7 +70,10 @@ export class DashboardUI {
       btn.addEventListener('click', () => {
         const active = !btn.classList.contains('active');
         btn.classList.toggle('active', active);
-        this.callbacks.onToggleLayer?.(layerName, active);
+        this.callbacks.onToggleLayer?.(layerName, active, {
+          id,
+          label: btn.textContent.trim()
+        });
         this.showToast(active ? toastOn : toastOff);
       });
     };
@@ -73,7 +90,10 @@ export class DashboardUI {
         document.querySelectorAll('[data-theme]').forEach((b) => b.classList.remove('active'));
         btn.classList.add('active');
         const theme = btn.dataset.theme;
-        this.callbacks.onChangeTheme?.(theme);
+        this.callbacks.onChangeTheme?.(theme, {
+          id: `theme-${theme}`,
+          label: btn.textContent.trim()
+        });
         const names = { night: '赛博夜景', dusk: '黄金黄昏', day: '日间工业' };
         this.showToast(`光照环境已切换：${names[theme]}`);
       });
@@ -81,13 +101,21 @@ export class DashboardUI {
 
     // Reset Selection
     document.getElementById('btn-reset-selection').addEventListener('click', () => {
-      this.callbacks.onSelectAsset?.(null);
+      this.callbacks.onSelectAsset?.(null, {
+        action: 'camera',
+        id: 'btn-reset-selection',
+        target: 'overview',
+        value: 'overview',
+        label: '返回总览',
+        extra: { source: 'right_reset_btn' }
+      });
     });
 
     // Collapse / Expand HUD
     const hudRoot = document.getElementById('hud-root');
     document.getElementById('btn-toggle-hud').addEventListener('click', () => {
       const collapsed = hudRoot.classList.toggle('hud-collapsed');
+      this.callbacks.onToggleHud?.(collapsed);
       this.showToast(collapsed ? '已收起数据面板，沉浸浏览三维场景' : '已展开数据监测面板');
     });
   }
@@ -200,7 +228,16 @@ export class DashboardUI {
 
       bodyEl.querySelectorAll('[data-quick-asset]').forEach((btn) => {
         btn.addEventListener('click', () => {
-          this.callbacks.onSelectAsset?.(btn.dataset.quickAsset);
+          const id = btn.dataset.quickAsset;
+          const a = this.telemetry.assets[id];
+          this.callbacks.onSelectAsset?.(id, {
+            action: 'select_asset',
+            id: `quick-${id}`,
+            target: id,
+            value: id,
+            label: a ? `${a.code} ${a.name}` : id,
+            extra: { source: 'right_quick_btn' }
+          });
         });
       });
       return;
@@ -247,7 +284,10 @@ export class DashboardUI {
       btn.addEventListener('click', () => {
         const ctrlId = btn.dataset.ctrl;
         const ctrlDef = asset.controls.find((c) => c.id === ctrlId);
-        this.callbacks.onToggleTwinControl?.(ctrlId, ctrlDef?.toast);
+        this.callbacks.onToggleTwinControl?.(ctrlId, ctrlDef?.toast, {
+          assetId: asset.id,
+          label: ctrlDef?.label || ctrlId
+        });
       });
     });
   }
@@ -311,7 +351,7 @@ export class DashboardUI {
     listEl.innerHTML = this.telemetry.alerts
       .map(
         (a) => `
-      <div class="alert-item ${a.resolved ? 'resolved' : ''}" data-alert-asset="${a.assetId}">
+      <div class="alert-item ${a.resolved ? 'resolved' : ''}" data-alert-asset="${a.assetId}" data-alert-id="${a.id}">
         <div class="alert-top">
           <span class="alert-level">${a.resolved ? '✓ 已处置' : '▲ ' + a.level}</span>
           <span class="alert-time">${a.time}</span>
@@ -332,14 +372,28 @@ export class DashboardUI {
     listEl.querySelectorAll('.alert-item').forEach((item) => {
       item.addEventListener('click', (e) => {
         if (e.target.closest('[data-resolve]')) return;
-        this.callbacks.onSelectAsset?.(item.dataset.alertAsset);
+        const assetId = item.dataset.alertAsset;
+        const alertId = item.dataset.alertId;
+        this.callbacks.onSelectAsset?.(assetId, {
+          action: 'focus_alert',
+          id: `alert-${alertId}`,
+          target: assetId,
+          value: alertId,
+          label: `预警定位: ${assetId}`,
+          extra: { alertId, source: 'right_alert_item' }
+        });
       });
     });
 
     listEl.querySelectorAll('[data-resolve]').forEach((btn) => {
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
-        this.callbacks.onResolveAlert?.(btn.dataset.resolve);
+        const alertId = btn.dataset.resolve;
+        const alertObj = this.telemetry.alerts.find((a) => a.id === alertId);
+        this.callbacks.onResolveAlert?.(alertId, {
+          assetId: alertObj?.assetId || '',
+          label: '一键联动处置'
+        });
       });
     });
   }
@@ -387,7 +441,18 @@ export class DashboardUI {
       .join('');
 
     zoneBarsEl.querySelectorAll('[data-zone]').forEach((item) => {
-      item.addEventListener('click', () => this.callbacks.onSelectAsset?.(item.dataset.zone));
+      item.addEventListener('click', () => {
+        const zoneId = item.dataset.zone;
+        const zoneLabel = item.querySelector('.zone-bar-head span')?.textContent?.trim() || zoneId;
+        this.callbacks.onSelectAsset?.(zoneId, {
+          action: 'select_asset',
+          id: `zone-${zoneId}`,
+          target: zoneId,
+          value: zoneId,
+          label: zoneLabel,
+          extra: { source: 'left_zone_bar' }
+        });
+      });
     });
 
     // BESS & AGV

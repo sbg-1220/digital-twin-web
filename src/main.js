@@ -2,6 +2,7 @@ import { TelemetryEngine } from './data/telemetry.js';
 import { DigitalTwinScene } from './scene/DigitalTwinScene.js';
 import { Fallback2DScene } from './scene/Fallback2DScene.js';
 import { DashboardUI } from './ui/DashboardUI.js';
+import { ueBridge } from './bridge/ueBridge.js';
 
 function isWebGLAvailable() {
   try {
@@ -119,33 +120,111 @@ function boot() {
 
     setLoadingProgress(88, '正在连接实时数据大屏与双向控制总线...');
     ui = new DashboardUI(telemetry, {
-      onSelectAsset: (assetId) => {
+      onSelectAsset: (assetId, meta = {}) => {
         twinScene.selectAsset(assetId);
+        // Update local UI immediately (important in UE split-panel mode where twinScene is stubbed)
+        ui.setSelectedAsset(assetId);
         syncChannel?.postMessage({ type: 'selectAsset', assetId });
+        ueBridge.send({
+          action: meta.action || 'select_asset',
+          id: meta.id || (assetId ? `asset-${assetId}` : 'camera-overview'),
+          target: meta.target !== undefined ? meta.target : (assetId || 'overview'),
+          value: meta.value !== undefined ? meta.value : (assetId || 'overview'),
+          label: meta.label || (assetId || '全景总览'),
+          extra: meta.extra || {}
+        });
       },
-      onToggleLayer: (layerName, enabled) => {
+      onToggleLayer: (layerName, enabled, meta = {}) => {
         twinScene.setLayer(layerName, enabled);
+        ueBridge.send({
+          action: 'toggle_layer',
+          id: meta.id || `toggle-${layerName}`,
+          target: layerName,
+          value: enabled,
+          label: meta.label || layerName
+        });
       },
-      onChangeTheme: (themeKey) => {
+      onChangeTheme: (themeKey, meta = {}) => {
         twinScene.setTheme(themeKey);
+        ueBridge.send({
+          action: 'change_theme',
+          id: meta.id || `theme-${themeKey}`,
+          target: themeKey,
+          value: themeKey,
+          label: meta.label || themeKey
+        });
       },
-      onToggleTwinControl: (controlId, toastMsg) => {
-        telemetry.toggleControl(controlId);
+      onToggleHud: (collapsed) => {
+        ueBridge.send({
+          action: 'toggle_hud',
+          id: 'btn-toggle-hud',
+          target: 'hud',
+          value: collapsed,
+          label: collapsed ? '收起数据面板' : '展开数据面板'
+        });
+      },
+      onToggleTwinControl: (controlId, toastMsg, meta = {}) => {
+        const nextState = telemetry.toggleControl(controlId);
         twinScene.syncControls(telemetry.controls);
         ui.renderAlerts();
         const snapshot = telemetry.step();
         ui.updateTelemetry(snapshot);
         syncChannel?.postMessage({ type: 'toggleControl', controlId });
+        ueBridge.send({
+          action: 'twin_control',
+          id: `ctrl-${controlId}`,
+          target: meta.assetId || '',
+          value: nextState,
+          label: meta.label || controlId,
+          extra: { controlId }
+        });
         if (toastMsg) ui.showToast(toastMsg);
       },
-      onResolveAlert: (alertId) => {
+      onResolveAlert: (alertId, meta = {}) => {
         telemetry.resolveAlert(alertId);
         twinScene.syncControls(telemetry.controls);
         ui.renderAlerts();
         const snapshot = telemetry.step();
         ui.updateTelemetry(snapshot);
         syncChannel?.postMessage({ type: 'resolveAlert', alertId });
+        ueBridge.send({
+          action: 'resolve_alert',
+          id: `resolve-${alertId}`,
+          target: meta.assetId || '',
+          value: true,
+          label: meta.label || '一键联动处置',
+          extra: { alertId }
+        });
         ui.showToast('预警已联动处置，现场设备已自动响应');
+      }
+    });
+
+    // Register UE -> Web reverse handlers (callable from UE via WebBrowser::ExecuteJavascript)
+    ueBridge.registerIncomingHandlers({
+      selectAsset: (assetId) => {
+        twinScene.selectAsset(assetId);
+        ui.setSelectedAsset(assetId);
+        syncChannel?.postMessage({ type: 'selectAsset', assetId });
+      },
+      setTheme: (themeKey) => {
+        document.querySelectorAll('[data-theme]').forEach((b) => {
+          b.classList.toggle('active', b.dataset.theme === themeKey);
+        });
+        twinScene.setTheme(themeKey);
+      },
+      toggleControl: (controlId) => {
+        telemetry.toggleControl(controlId);
+        twinScene.syncControls(telemetry.controls);
+        ui.renderAlerts();
+        ui.updateTelemetry(telemetry.step());
+        syncChannel?.postMessage({ type: 'toggleControl', controlId });
+      },
+      resolveAlert: (alertId) => {
+        telemetry.resolveAlert(alertId);
+        twinScene.syncControls(telemetry.controls);
+        ui.renderAlerts();
+        ui.updateTelemetry(telemetry.step());
+        syncChannel?.postMessage({ type: 'resolveAlert', alertId });
       }
     });
 
@@ -155,6 +234,13 @@ function boot() {
       ueBtn.addEventListener('click', () => {
         const next = !document.body.classList.contains('ue-transparent');
         setUETransparentMode(next);
+        ueBridge.send({
+          action: 'toggle_ue_transparent',
+          id: 'btn-toggle-ue',
+          target: 'ue_transparent',
+          value: next,
+          label: next ? '开启UE透明穿透' : '关闭UE透明穿透'
+        });
         ui.showToast(next ? '已开启 UE 透明穿透模式（请确保 UMG WebBrowser 勾选 Supports Transparency）' : '已退出透明穿透模式');
       });
     }
